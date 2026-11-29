@@ -1,0 +1,35 @@
+# LUT Pack Release — Film (Yousuf-eng-bot). GPLv3.
+#
+# The LUT pack (Film-LUT-Pack-v1.zip) is committed at dist/ because the sandbox's
+# egress cannot reach uploads.github.com; a CI runner can. Dispatch this workflow
+# to create the lut-pack-v1 release and attach the zip.
+
+name: LUT Pack Release
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  release-lut-pack:
+    name: Publish LUT pack release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Create release (if missing) and upload zip
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release view lut-pack-v1 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
+            || gh release create lut-pack-v1 \
+                 --repo "$GITHUB_REPOSITORY" \
+                 --title "Film LUT Pack v1 (21 films, .cube)" \
+                 --notes "33³ .cube LUTs for every colour film stock in the app, baked with the official spektrafilm LUT creator (Rec.709 → sRGB). Use in Resolve/CapCut/Premiere etc. Slide films are included as scan-mode LUTs (_scan suffix). License: CC BY-SA 4.0 + no-resale (attribution: spektrafilm by Andrea Volpato — see SPEKTRAFILM_LICENSE.txt inside)."
+          gh release upload lut-pack-v1 dist/Film-LUT-Pack-v1.zip --repo "$GITHUB_REPOSITORY" --clobber
+          gh release view lut-pack-v1 --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'
