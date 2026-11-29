@@ -55,7 +55,7 @@ internal class VideoClip private constructor(
     private val uri: Uri,
     private var retriever: MediaMetadataRetriever,
     val meta: VideoMeta,
-) : AutoCloseable() {
+) : AutoCloseable {
 
     private val lock = Any()
 
