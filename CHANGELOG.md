@@ -22,6 +22,44 @@
   runs paced to real time and scrubbing renders the playhead frame. Reversal films bake
   their LUT as positives too.
 
+## v1.2.2 (versionCode 19) — 2026-11-29 — Galaxy F23 field-report round
+
+**Bugfix: the three v1.2.1 reports re-tested on a 6 GB Galaxy F23 (Android 14).**
+
+### Fixed
+
+- **Video Lab (viewfinder frozen on "Baking film LUT…", play dead, export failed
+  "Image is already closed"):** the bake probe, scrub, playback loop and export loop all
+  decoded through one MediaMetadataRetriever from different coroutines — concurrent
+  retriever calls crash on real devices, and a released retriever throws framework
+  exceptions that surfaced as "Image is already closed". The clip is now thread-safe
+  (one internal lock, exception-safe frame decode with one retriever rebuild + retry,
+  serialized close), the export never leaves a codec input Image open (a colourize
+  failure becomes a black hole frame instead of wedging the encoder), each frame bitmap
+  is recycled, playback stops before an export starts, and the viewfinder now
+  distinguishes no-video / baking / unreadable clip / pending instead of claiming
+  "Baking film LUT…" forever.
+- **Stocks turning fully blue / fully yellow when picked:** tungsten stocks
+  (CineStill 800T, Vision3 200T/500T) now balance to the stock automatically when
+  picked (the virtual 85 filter) so they scan neutral instead of strongly blue on any
+  photo — undoable from the snackbar. Slide/negative scan-route corrections are applied
+  independently of the balance, so both fire together when a tungsten stock follows a
+  slide stock. (The casts are the films' real chemistry: tungsten films expect a 2856 K
+  scene while the engine receives D50-locked data.)
+- **Export still stuck at 11% (Galaxy F23, 6 GB):** the whole-frame render pixel limit
+  was a flat 32 MP while a whole-frame render costs ~120 MiB per MP — a 16 MP frame on
+  a STANDARD (768 MiB) tier demanded ~1.9 GiB and thrashed the GPU. The limit is now
+  per memory tier (3/5/8/12/16 MP by tier); larger frames render in bands (same
+  output, near-exact effects) and finish. STANDARD devices also default the export
+  sheet to LARGE (4096) like COMPACT — the user's own choice always wins afterwards.
+- **Bonus:** 4-minute watchdog unchanged as the last-resort backstop.
+
+### Added
+
+- **Film LUT Pack v1** (github.com/Yousuf-eng-bot/Film/releases/tag/lut-pack-v1):
+  33³ .cube LUTs for all 21 colour film stocks, baked with the upstream spektrafilm
+  LUT creator (Rec.709 → sRGB), slides included as scan-mode positives.
+
 ## Unreleased
 
 ## v1.0.0 (versionCode 15) — 2026-11-10 — full-resolution exports with every effect, Crop and Frame tabs
