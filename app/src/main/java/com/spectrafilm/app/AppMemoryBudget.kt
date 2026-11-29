@@ -12,7 +12,14 @@ import java.util.concurrent.atomic.AtomicLong
 
 internal enum class DeviceMemoryTier(val budgetBytes: Long) {
     COMPACT(512L * MIB),
-    STANDARD(768L * MIB),
+
+    /**
+     * 4–6 GB phones. Raised from 768 MiB after the F23 field report: with whole-frame
+     * renders now tier-capped (see [tierWholeFramePixelLimit]) and Size-targeted renders
+     * downsampled before the engine (EditorExportAction), the remaining fixed costs are
+     * the full-size RAW decode and the SimResult — 768 MiB denied them all.
+     */
+    STANDARD(1_024L * MIB),
     LARGE(1_024L * MIB),
     XLARGE(1_536L * MIB),
 

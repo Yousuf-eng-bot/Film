@@ -294,6 +294,23 @@ internal fun startEditorExport(
                             dispatchers.io,
                         ).image
                     }
+                    // A Size choice must shrink the RENDER, not just the saved pixels (the
+                    // Galaxy F23 field report: on a mid-RAM device every size failed with
+                    // "Not enough memory" because the engine always rendered the full
+                    // 12.5 MP RAW and only the final bitmap was resized afterwards — so
+                    // "try a smaller size" was impossible to satisfy). Downsample the
+                    // linear decode to the target long edge first; the film pipeline
+                    // recalibrates its physical kernels (grain, halation radii) from the
+                    // frame's resolution, so the look stays physically correct at any
+                    // size — the same linear-light box average the stock previews use.
+                    // High-bit formats and FULL keep the full-resolution render.
+                    val renderInput = if (image != null && longEdge != null &&
+                        maxOf(image.width, image.height) > longEdge
+                    ) {
+                        downsampleLinearBox(image, longEdge)
+                    } else {
+                        image
+                    }
                     phDecode = System.currentTimeMillis() - tDecode0
                     if (exportFmt == ExportFormat.SCENE_LINEAR_TIFF) {
                         // Export the decoded scene-linear INPUT (before the film
@@ -358,7 +375,7 @@ internal fun startEditorExport(
                                     },
                                 ) { cancellation ->
                                     e.simulate(
-                                        requireNotNull(image) { "render needs a decode" },
+                                        requireNotNull(renderInput) { "render needs a decode" },
                                         exportParams,
                                         RenderKind.EXPORT,
                                         cancellation,
@@ -378,6 +395,7 @@ internal fun startEditorExport(
                                 }
                             }
                         } finally {
+                            if (renderInput !== image) renderInput?.close()
                             image?.close()
                         }
                         if (restored != null && outputDescriptor.metadata.hdrGainMap != null) {

@@ -60,6 +60,37 @@
   33³ .cube LUTs for all 21 colour film stocks, baked with the upstream spektrafilm
   LUT creator (Rec.709 → sRGB), slides included as scan-mode positives.
 
+## v1.2.3 (versionCode 20) — 2026-11-29 — the export-size fix + 4K video decode
+
+**Bugfix: the F23 round-3 reports.** Exporting a 12.5 MP RAW failed with "Not enough
+memory to export at this size. Try a smaller size." at EVERY size, and a 4K video read
+"This clip's frames can't be read".
+
+### Fixed
+
+- **A Size choice now shrinks the RENDER, not just the saved pixels.** The engine used to
+  render the full source (e.g. the whole 12.5 MP RAW, ~1.5 GB-class demand) and only the
+  final bitmap was resized afterwards — so "try a smaller size" was impossible to satisfy
+  and every size failed on a mid-RAM device. JPEG/PNG exports at a chosen size now
+  downsample the linear-light decode to the target long edge before the engine runs (the
+  same box average the stock previews use; the film pipeline recalibrates its physical
+  kernels — grain, halation radii — from the frame's resolution, so the look stays
+  physically correct at any size). High-bit formats (TIFF/PNG16) and FULL keep the
+  full-resolution render. Batch export got the same fix.
+- **STANDARD (4–6 GB) memory budget raised 768 → 1024 MiB.** Safe now that whole-frame
+  renders are tier-capped and sized renders are downsampled first: the remaining fixed
+  costs (the full-size RAW decode + the SimResult) did not fit 768 MiB — that denial was
+  the "Not enough memory" error.
+- **COMPACT/STANDARD default export size is now MEDIUM (2048)** so the first export of a
+  big photo succeeds out of the box; larger sizes stay one tap away and the user's own
+  choice always wins.
+- **4K/HEVC clips decode again:** frame seeks fall back through the sync options
+  (OPTION_CLOSEST → CLOSEST_SYNC → PREVIOUS_SYNC → NEXT_SYNC). OPTION_CLOSEST times out
+  or returns null for large frames on some devices (the 4K clip on a Snapdragon 750G
+  read "frames can't be read"); the sync variants reliably return a nearby keyframe, and
+  OPTION_CLOSEST is still tried first so exact frames win wherever the device supports
+  them.
+
 ## Unreleased
 
 ## v1.0.0 (versionCode 15) — 2026-11-10 — full-resolution exports with every effect, Crop and Frame tabs

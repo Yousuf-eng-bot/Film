@@ -326,6 +326,13 @@ private suspend fun exportBatchPhoto(
     val srcExif = withContext(io) { readSourceExif(app, source.uri, keepGps = keepGps) }
     val frameCaption = FrameCaptions.text(border.look, srcExif.tags, StockCatalog.displayName(app, state.filmProfile))
     val image = decodeSourceRequest(request, EXPORT_MAX_EDGE_PX, io).image
+    // A Size choice shrinks the RENDER, not just the saved pixels (see the same fix in
+    // EditorExportAction: the engine used to render the full source and only the final
+    // bitmap was resized, so a smaller size never reduced the memory demand).
+    val renderInput = longEdge
+        ?.takeIf { maxOf(image.width, image.height) > it }
+        ?.let { downsampleLinearBox(image, it) }
+        ?: image
     var sceneTap: SceneLuma? = null
     // Skin masks are bound to skin found on this photo, before the render, while the decode
     // is still open. A shared look carries only those (intent, unlike shape masks); an own
@@ -339,13 +346,14 @@ private suspend fun exportBatchPhoto(
                 late.close()
             },
         ) { cancellation ->
-            engine.simulate(image, params, RenderKind.EXPORT, cancellation)
+            engine.simulate(renderInput, params, RenderKind.EXPORT, cancellation)
         }.also { rendered ->
             sceneTap = runCatching {
                 captureSceneTapForGainmap(context, image, params, rendered.width, rendered.height, descriptor)
             }.getOrNull()
         }
     } finally {
+        if (renderInput !== image) renderInput.close()
         image.close()
     }
     var bitmap: Bitmap? = null

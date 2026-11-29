@@ -87,20 +87,31 @@ internal class VideoClip private constructor(
         decodeFrame(us, longEdge)
     }
 
-    private fun decodeFrame(us: Long, longEdge: Int): Bitmap? = try {
-        val source = retriever.getFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST) ?: return null
-        val longSource = maxOf(source.width, source.height)
-        if (longSource <= longEdge) return source
-        val scale = longEdge.toFloat() / longSource
-        val targetW = (source.width * scale).toInt().coerceAtLeast(1)
-        val targetH = (source.height * scale).toInt().coerceAtLeast(1)
-        val scaled = Bitmap.createScaledBitmap(source, targetW, targetH, true)
-        if (scaled !== source) source.recycle()
-        scaled
-    } catch (_: Exception) {
-        // A released/failed retriever throws framework exceptions (e.g. "Image is
-        // already closed"); the caller only understands "no frame".
-        null
+    private fun decodeFrame(us: Long, longEdge: Int): Bitmap? {
+        // Fall back through the seek options: OPTION_CLOSEST (exact frame) times out or
+        // returns null on some devices for large/HEVC frames (a 4K clip read "frames
+        // can't be read" on a Snapdragon 750G), while the sync variants reliably return
+        // a nearby keyframe. A preview/export frame from the nearest keyframe is far
+        // better than no frame; OPTION_CLOSEST is tried first, so exact frames win
+        // wherever the device supports them.
+        for (option in DECODE_OPTIONS) {
+            val source = try {
+                retriever.getFrameAtTime(us, option) ?: continue
+            } catch (_: Exception) {
+                // A released/failed retriever throws framework exceptions (e.g. "Image
+                // is already closed"); the caller only understands "no frame".
+                continue
+            }
+            val longSource = maxOf(source.width, source.height)
+            if (longSource <= longEdge) return source
+            val scale = longEdge.toFloat() / longSource
+            val targetW = (source.width * scale).toInt().coerceAtLeast(1)
+            val targetH = (source.height * scale).toInt().coerceAtLeast(1)
+            val scaled = Bitmap.createScaledBitmap(source, targetW, targetH, true)
+            if (scaled !== source) source.recycle()
+            return scaled
+        }
+        return null
     }
 
     /** Reopen the data source once, after a decode failure. False when impossible. */
@@ -116,6 +127,14 @@ internal class VideoClip private constructor(
 
     companion object {
         private const val FALLBACK_FPS = 24f
+
+        /** Frame-seek options tried in order; see [decodeFrame]. */
+        private val DECODE_OPTIONS = intArrayOf(
+            MediaMetadataRetriever.OPTION_CLOSEST,
+            MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+            MediaMetadataRetriever.OPTION_PREVIOUS_SYNC,
+            MediaMetadataRetriever.OPTION_NEXT_SYNC,
+        )
 
         /** Open a local clip; null when unreadable or plainly not a video. */
         fun open(ctx: Context, uri: Uri): VideoClip? = runCatching {
