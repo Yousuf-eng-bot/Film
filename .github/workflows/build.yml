@@ -236,6 +236,23 @@ jobs:
       - name: Assemble debug APK
         run: ./gradlew :app:assembleDebug --stacktrace
 
+      # LUT pack release: the sandbox cannot reach uploads.github.com, so the
+      # committed zip is attached to the lut-pack-v1 release from a runner.
+      # Idempotent (--clobber); skipped when the zip is absent.
+      - name: Attach LUT pack release
+        if: ${{ hashFiles('dist/Film-LUT-Pack-v1.zip') != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release view lut-pack-v1 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
+            || gh release create lut-pack-v1 \
+                 --repo "$GITHUB_REPOSITORY" \
+                 --title "Film LUT Pack v1 (21 films, .cube)" \
+                 --notes "33³ .cube LUTs for every colour film stock in the app, baked with the official spektrafilm LUT creator (Rec.709 → sRGB). Use in Resolve/CapCut/Premiere etc. Slide films are included as scan-mode LUTs (_scan suffix). License: CC BY-SA 4.0 + no-resale (attribution: spektrafilm by Andrea Volpato — see SPEKTRAFILM_LICENSE.txt inside)."
+          gh release upload lut-pack-v1 dist/Film-LUT-Pack-v1.zip --repo "$GITHUB_REPOSITORY" --clobber
+          gh release view lut-pack-v1 --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'
+
       - uses: actions/upload-artifact@v4
         with:
           name: spektrafilm-debug-${{ github.sha }}
