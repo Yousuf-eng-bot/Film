@@ -98,32 +98,44 @@ internal fun EditorSimulationPanel(
                     offerSnackbarSuggestion(scope, snackbarHost,
                         ctx.getString(R.string.editor_snack_silver_paper, StockCatalog.displayName(ctx, newPrint)),
                         ctx.getString(R.string.editor_snack_use_defaults)) { state.resetStockCharacter() }
-                } else if (StockCatalog.isReversalFilm(ctx, id) && !state.scanFilm) {
-                    // A slide film's natural view is the positive, so Slide mode turns ON
-                    // right away instead of waiting for another tap: printing a reversal
-                    // onto negative paper shows an inverted image users read as a broken
-                    // stock (the Ektachrome report). Undo restores the previous switch.
-                    state.scanFilm = true
-                    offerSnackbarSuggestion(scope, snackbarHost,
-                        ctx.getString(R.string.editor_snack_slide_film_auto, name),
-                        ctx.getString(R.string.editor_action_undo)) { state.scanFilm = false }
-                } else if (!StockCatalog.isReversalFilm(ctx, id) && state.scanFilm) {
-                    // Symmetric: a negative film's natural view runs back through the print
-                    // stage. Undo returns to Slide mode if the scan was deliberate.
-                    state.scanFilm = false
-                    offerSnackbarSuggestion(scope, snackbarHost,
-                        ctx.getString(R.string.editor_snack_negative_film_print, name),
-                        ctx.getString(R.string.editor_action_undo)) { state.scanFilm = true }
-                } else if (StockCatalog.isTungstenFilm(ctx, id) && !state.balanceToFilmStock) {
-                    // Tungsten film under daylight IS strongly blue — real chemistry — but
-                    // unexplained it reads as broken. Offer the one-switch correction.
-                    offerSnackbarSuggestion(scope, snackbarHost,
-                        ctx.getString(R.string.editor_snack_tungsten_film, name),
-                        ctx.getString(R.string.editor_snack_balance)) { state.balanceToFilmStock = true }
                 } else {
-                    offerSnackbarSuggestion(scope, snackbarHost,
-                        ctx.getString(R.string.editor_snack_switched_to, name),
-                        ctx.getString(R.string.editor_snack_use_defaults)) { state.resetStockCharacter() }
+                    // Match the view to the stock chemistry. Two INDEPENDENT corrections,
+                    // because a tungsten stock is also a negative film and both matter:
+                    // 1) the scan route — slide films scan as positives, negatives print;
+                    // 2) the illuminant — tungsten stocks (800T, Vision3 T) expect a
+                    //    2856 K scene while the engine receives D50-locked data, so
+                    //    unbalanced they scan STRONGLY BLUE on any photo (the field
+                    //    report). Balance-to-stock (the virtual 85 filter) scans them
+                    //    neutral, which is what picking a movie stock means in practice.
+                    // Each auto change is undoable from its snackbar.
+                    var corrected = false
+                    if (StockCatalog.isReversalFilm(ctx, id)) {
+                        if (!state.scanFilm) {
+                            state.scanFilm = true
+                            corrected = true
+                            offerSnackbarSuggestion(scope, snackbarHost,
+                                ctx.getString(R.string.editor_snack_slide_film_auto, name),
+                                ctx.getString(R.string.editor_action_undo)) { state.scanFilm = false }
+                        }
+                    } else if (state.scanFilm) {
+                        state.scanFilm = false
+                        corrected = true
+                        offerSnackbarSuggestion(scope, snackbarHost,
+                            ctx.getString(R.string.editor_snack_negative_film_print, name),
+                            ctx.getString(R.string.editor_action_undo)) { state.scanFilm = true }
+                    }
+                    if (StockCatalog.isTungstenFilm(ctx, id) && !state.balanceToFilmStock) {
+                        state.balanceToFilmStock = true
+                        corrected = true
+                        offerSnackbarSuggestion(scope, snackbarHost,
+                            ctx.getString(R.string.editor_snack_tungsten_auto, name),
+                            ctx.getString(R.string.editor_action_undo)) { state.balanceToFilmStock = false }
+                    }
+                    if (!corrected) {
+                        offerSnackbarSuggestion(scope, snackbarHost,
+                            ctx.getString(R.string.editor_snack_switched_to, name),
+                            ctx.getString(R.string.editor_snack_use_defaults)) { state.resetStockCharacter() }
+                    }
                 }
             }
         },

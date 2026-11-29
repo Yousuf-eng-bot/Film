@@ -4,6 +4,8 @@
     <string name="video_lab_title">Video Lab (beta)</string>
     <string name="video_lab_beta_note">Beta: a film look applied to video via a baked LUT — no grain/halation yet, silent export, SDR clips only.</string>
     <string name="video_lab_preview_cd">Video preview with the film look</string>
+    <string name="video_lab_preview_pending">Scrub or play to preview the film look.</string>
+    <string name="video_lab_frames_unreadable">This clip\'s frames can\'t be read — try another video or format.</string>
     <string name="video_lab_no_video">Pick a clip to preview a film look on video.</string>
     <string name="video_lab_pick">Choose a video</string>
     <string name="video_lab_pick_another">Change video</string>

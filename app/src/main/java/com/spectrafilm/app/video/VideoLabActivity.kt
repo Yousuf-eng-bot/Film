@@ -139,6 +139,7 @@ private fun VideoLabScreen() {
     var gain by remember { mutableFloatStateOf(1f) }
     var baking by remember { mutableStateOf(false) }
     var bakeNote by remember { mutableStateOf<String?>(null) }
+    var frameError by remember { mutableStateOf(false) }
 
     var isPlaying by remember { mutableStateOf(false) }
     var playheadUs by remember { mutableLongStateOf(0L) }
@@ -189,6 +190,7 @@ private fun VideoLabScreen() {
         if (filmId.isBlank() || paperId.isBlank()) return@LaunchedEffect
         baking = true
         bakeNote = null
+        frameError = false
         previewFrame = null
         val result = withContext(Dispatchers.Default) {
             runCatching {
@@ -197,11 +199,21 @@ private fun VideoLabScreen() {
                 val bake = engine.bakeCubeLut(params, 33, SpektraEngine.SHAPER_NONE, null)
                 val parsed = TrilinearLut.parse(bake.text)
                     ?: throw VideoExportException("LUT parse failed")
-                // Meter ONE representative frame (the midpoint): one static gain for
-                // the whole clip avoids flicker between frames.
+                // Meter ONE representative frame: one static gain for the whole clip
+                // avoids flicker between frames. Try a few timestamps — a single
+                // midpoint decode can legitimately fail (keyframe gaps on some codecs).
                 val probeLong = VideoExport.previewLongEdge(maxOf(c.meta.width, c.meta.height))
-                val bitmap = c.frameArgb(c.meta.durationUs / 2, probeLong)
-                    ?: c.frameArgb(0L, probeLong)
+                val probes = longArrayOf(
+                    c.meta.durationUs / 2,
+                    c.meta.durationUs / 4,
+                    0L,
+                    c.meta.durationUs * 3 / 4,
+                )
+                var bitmap: Bitmap? = null
+                for (us in probes) {
+                    bitmap = c.frameArgb(us, probeLong)
+                    if (bitmap != null) break
+                }
                 val g = if (bitmap != null) {
                     val v = meterGain(bitmap, engine, params)
                     bitmap.recycle()
@@ -225,6 +237,7 @@ private fun VideoLabScreen() {
         val lut = previewLut
         if (c == null || lut == null || !isPlaying) return@LaunchedEffect
         val edge = VideoExport.previewLongEdge(maxOf(c.meta.width, c.meta.height))
+        var consecutiveFailures = 0
         withContext(Dispatchers.IO) {
             val fps = c.meta.fps.coerceIn(1f, 120f)
             val frameInterval = (1_000_000f / fps).toLong()
@@ -236,7 +249,15 @@ private fun VideoLabScreen() {
                 val targetUs = (startUs + index * frameInterval).coerceAtMost(c.meta.durationUs - 1)
                 frameBusy = true
                 val frame = renderPreviewFrame(c, targetUs, lut, gain, edge)
-                if (frame != null) previewFrame = frame
+                if (frame != null) {
+                    previewFrame = frame
+                    consecutiveFailures = 0
+                } else if (++consecutiveFailures >= 10) {
+                    // The clip's frames are unreadable (codec/corruption): say so once
+                    // instead of looping to the end with a black viewfinder.
+                    frameError = true
+                    break
+                }
                 frameBusy = false
                 index++
                 playheadUs = targetUs
@@ -247,8 +268,12 @@ private fun VideoLabScreen() {
             }
         }
         if (isPlaying) {
-            playheadUs = (c.meta.durationUs - 1).coerceAtLeast(0)
-            isPlaying = false
+            if (frameError) {
+                isPlaying = false
+            } else {
+                playheadUs = (c.meta.durationUs - 1).coerceAtLeast(0)
+                isPlaying = false
+            }
         }
     }
 
@@ -261,7 +286,12 @@ private fun VideoLabScreen() {
         withContext(Dispatchers.IO) {
             frameBusy = true
             val frame = renderPreviewFrame(c, playheadUs, lut, gain, edge)
-            if (frame != null) previewFrame = frame
+            if (frame != null) {
+                previewFrame = frame
+                frameError = false
+            } else {
+                frameError = true
+            }
             frameBusy = false
         }
     }
@@ -292,7 +322,14 @@ private fun VideoLabScreen() {
                 )
             } else {
                 Text(
-                    stringResource(if (m == null) R.string.video_lab_no_video else R.string.video_lab_baking),
+                    stringResource(
+                        when {
+                            m == null -> R.string.video_lab_no_video
+                            baking -> R.string.video_lab_baking
+                            frameError -> R.string.video_lab_frames_unreadable
+                            else -> R.string.video_lab_preview_pending
+                        },
+                    ),
                     color = SpektraBrand.onCanvas.copy(alpha = 0.6f),
                     style = MaterialTheme.typography.bodySmall,
                 )
@@ -368,6 +405,10 @@ private fun VideoLabScreen() {
                 enabled = clip != null && previewLut != null && !baking && !exportBusy && m?.isHdr != true,
                 onClick = {
                     val c = clip ?: return@OutlinedButton
+                    // Playback and export both decode through the clip's lock — stop
+                    // playback first so the encoder never queues behind the preview.
+                    isPlaying = false
+                    frameError = false
                     exportBusy = true
                     exportCancelled.set(false)
                     exportProgress = null

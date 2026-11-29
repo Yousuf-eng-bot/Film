@@ -156,9 +156,25 @@ internal object VideoExport {
                         val us = minOf(frameIndex.toLong() * frameIntervalUs, meta.durationUs - 1).coerceAtLeast(0)
                         val bitmap = clip.frameArgb(us, maxOf(width, height))
                         val image = encoder.getInputImage(inputIndex)
-                        if (bitmap != null && image != null) {
-                            colorizeFrame(bitmap, width, height, planes, lut, exposureGain)
-                            writePlanesToImage(planes, image)
+                        // Colourize outside the codec's bookkeeping: a colourize failure
+                        // (OOM, a bad frame) must not leave the input Image open — an
+                        // unqueued image wedges the codec and the next getInputImage
+                        // throws "Image is already closed" (the field report). Any
+                        // per-frame failure becomes a black hole frame instead.
+                        val colored = try {
+                            if (bitmap != null && image != null) {
+                                colorizeFrame(bitmap, width, height, planes, lut, exposureGain)
+                                writePlanesToImage(planes, image)
+                                true
+                            } else {
+                                false
+                            }
+                        } catch (_: Throwable) {
+                            false
+                        } finally {
+                            bitmap?.recycle()
+                        }
+                        if (colored) {
                             encoder.queueInputBuffer(inputIndex, 0, frameSizeBytes(width, height), frameIndex * frameIntervalUs, 0)
                         } else {
                             // Hole in the decode: push a legal limited-black frame.

@@ -44,25 +44,50 @@ internal data class VideoMeta(
 }
 
 /**
- * One open clip. Not thread-safe; the caller serializes access (the Video Lab
- * decodes on a single IO coroutine).
+ * One open clip. Thread-safe by construction: every retriever call runs under the
+ * clip's own lock (the Video Lab's bake probe, scrub, playback loop and export loop
+ * all decode from different coroutines — concurrent getFrameAtTime on one retriever
+ * crashes on real devices with IllegalStateException("Image is already closed"), the
+ * field report this fixes). All frame calls return null instead of throwing.
  */
 internal class VideoClip private constructor(
-    private val retriever: MediaMetadataRetriever,
+    private val ctx: Context,
+    private val uri: Uri,
+    private var retriever: MediaMetadataRetriever,
     val meta: VideoMeta,
-) : AutoCloseable {
+) : AutoCloseable() {
+
+    private val lock = Any()
+
+    @Volatile
+    private var closed = false
 
     override fun close() {
-        runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) retriever.close() else retriever.release()
+        synchronized(lock) {
+            closed = true
+            runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) retriever.close() else retriever.release()
+            }
         }
     }
 
     /**
      * Nearest frame at [us], scaled so the long edge is about [longEdge] px (never
-     * enlarged). Returns null when that timestamp has no frame.
+     * enlarged). Returns null when that timestamp has no frame or the clip is closed.
+     * One decoder hiccup rebuilds the retriever and retries once: a retriever that
+     * wedged mid-decode keeps failing otherwise, which read as "video never plays".
      */
-    fun frameArgb(us: Long, longEdge: Int): Bitmap? {
+    fun frameArgb(us: Long, longEdge: Int): Bitmap? = synchronized(lock) {
+        if (closed) return null
+        val first = decodeFrame(us, longEdge)
+        if (first != null) return first
+        if (closed) return null
+        if (!rebuildRetriever()) return null
+        if (closed) return null
+        decodeFrame(us, longEdge)
+    }
+
+    private fun decodeFrame(us: Long, longEdge: Int): Bitmap? = try {
         val source = retriever.getFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST) ?: return null
         val longSource = maxOf(source.width, source.height)
         if (longSource <= longEdge) return source
@@ -71,8 +96,23 @@ internal class VideoClip private constructor(
         val targetH = (source.height * scale).toInt().coerceAtLeast(1)
         val scaled = Bitmap.createScaledBitmap(source, targetW, targetH, true)
         if (scaled !== source) source.recycle()
-        return scaled
+        scaled
+    } catch (_: Exception) {
+        // A released/failed retriever throws framework exceptions (e.g. "Image is
+        // already closed"); the caller only understands "no frame".
+        null
     }
+
+    /** Reopen the data source once, after a decode failure. False when impossible. */
+    private fun rebuildRetriever(): Boolean = runCatching {
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) retriever.close() else retriever.release()
+        }
+        val fresh = MediaMetadataRetriever()
+        fresh.setDataSource(ctx, uri)
+        retriever = fresh
+        true
+    }.getOrDefault(false)
 
     companion object {
         private const val FALLBACK_FPS = 24f
@@ -101,7 +141,7 @@ internal class VideoClip private constructor(
             val uprightW = if (rotation == 90 || rotation == 270) height else width
             val uprightH = if (rotation == 90 || rotation == 270) width else height
             VideoClip(
-                retriever,
+                ctx, uri, retriever,
                 VideoMeta(durationUs, uprightW, uprightH, fps, transfer),
             )
         }.getOrNull()

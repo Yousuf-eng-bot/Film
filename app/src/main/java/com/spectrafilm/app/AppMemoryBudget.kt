@@ -25,6 +25,25 @@ internal enum class DeviceMemoryTier(val budgetBytes: Long) {
     XXLARGE(2_048L * MIB),
 }
 
+/**
+ * Largest frame a tier renders WHOLE (banded above) — see
+ * [SpektraEngine.setWholeFramePixelLimit]. A whole-frame render was measured at roughly
+ * 120 MiB per megapixel (#269: 12.5 MP peaked 1521 of 1536 MiB), so the previous flat
+ * 32 MP limit let a 16 MP frame on a STANDARD (768 MiB) device demand ~1.9 GiB — the
+ * memory-pressure thrash users read as an export stuck at 11%. Each limit keeps that
+ * peak well inside its tier's budget; larger frames render in bands (same output,
+ * near-exact banded effects, smaller per-pass memory), trading minutes of time for
+ * actually finishing. No quality tier change: previews and 100% crops are far below
+ * every limit.
+ */
+internal fun tierWholeFramePixelLimit(tier: DeviceMemoryTier): Long = when (tier) {
+    DeviceMemoryTier.COMPACT -> 3L * MIB
+    DeviceMemoryTier.STANDARD -> 5L * MIB
+    DeviceMemoryTier.LARGE -> 8L * MIB
+    DeviceMemoryTier.XLARGE -> 12L * MIB
+    DeviceMemoryTier.XXLARGE -> 16L * MIB
+}
+
 internal data class DeviceMemoryPolicy(
     val tier: DeviceMemoryTier,
     val physicalBytes: Long,

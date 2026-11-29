@@ -24,11 +24,12 @@ enum class ExportSize(@StringRes val labelRes: Int, val longEdge: Int?) {
 
 /**
  * The size a FRESH install's first export sheet opens with. Set once from the device
- * memory tier (AppMemoryBudget.configure): a COMPACT device (<= 4 GB RAM, a 512 MiB
- * budget) seeds LARGE (4096) — a full-resolution render of a modern phone photo
- * (12–50 MP) needs the 1.5–2 GiB budget tiers, so on a compact device it either runs
- * for many minutes or trips the OOM-retry ladder, which users read as "stuck at 11%".
- * The sheet still offers Maximum; the user's own choice always wins afterwards.
+ * memory tier (AppMemoryBudget.configure): COMPACT (<= 4 GB, a 512 MiB budget) and
+ * STANDARD (<= 6 GB, 768 MiB) seed LARGE (4096) — a full-resolution render of a modern
+ * phone photo (12–50 MP) needs the 1.5–2 GiB budget tiers, so on the smaller tiers it
+ * either runs for many minutes or trips the OOM-retry ladder, which users read as
+ * "stuck at 11%" (field-reported on a 6 GB Galaxy F23). The sheet still offers Maximum;
+ * the user's own choice always wins afterwards.
  */
 @Volatile
 internal var defaultExportSize: ExportSize = ExportSize.FULL
@@ -36,7 +37,7 @@ internal var defaultExportSize: ExportSize = ExportSize.FULL
 
 internal fun initDefaultExportSize(policy: DeviceMemoryPolicy) {
     defaultExportSize = when (policy.tier) {
-        DeviceMemoryTier.COMPACT -> ExportSize.LARGE
+        DeviceMemoryTier.COMPACT, DeviceMemoryTier.STANDARD -> ExportSize.LARGE
         else -> ExportSize.FULL
     }
 }

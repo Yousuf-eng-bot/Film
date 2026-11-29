@@ -4,6 +4,8 @@
     <string name="video_lab_title">ভিডিও ল্যাব (বেটা)</string>
     <string name="video_lab_beta_note">বেটা: ভিডিওতে বেক করা LUT দিয়ে ফিল্ম লুক — গ্রেইন/হ্যালেশন এখনো নেই, শব্দ ছাড়া এক্সপোর্ট, শুধু SDR ক্লিপ।</string>
     <string name="video_lab_preview_cd">ফিল্ম লুক সহ ভিডিও প্রিভিউ</string>
+    <string name="video_lab_preview_pending">ফিল্ম লুক দেখতে স্ক্রাব বা প্লে করুন।</string>
+    <string name="video_lab_frames_unreadable">এই ক্লিপের ফ্রেম পড়া যাচ্ছে না — অন্য ভিডিও বা ফরম্যাট চেষ্টা করুন।</string>
     <string name="video_lab_no_video">ভিডিওতে ফিল্ম লুক দেখতে একটা ক্লিপ বাছুন।</string>
     <string name="video_lab_pick">ভিডিও বাছুন</string>
     <string name="video_lab_pick_another">ভিডিও বদলান</string>

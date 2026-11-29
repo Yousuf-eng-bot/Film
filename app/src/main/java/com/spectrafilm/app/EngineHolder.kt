@@ -29,6 +29,7 @@ import com.spectrafilm.engine.SpektraEngine
  * leak and that race.
  */
 /** Largest frame the engine may render whole; see [SpektraEngine.setWholeFramePixelLimit]. */
+@Deprecated("Replaced by the per-tier tierWholeFramePixelLimit", ReplaceWith("tierWholeFramePixelLimit(policy.tier)"))
 internal const val WHOLE_FRAME_PIXEL_LIMIT: Long = 32L * 1024L * 1024L
 
 object EngineHolder {
@@ -64,12 +65,12 @@ object EngineHolder {
         // the ART heap class so native/GPU/writer allocations cannot escape an ART-only
         // allowance. (The app no longer requests largeHeap at all; #465 measured exports at
         // under 14 MB of ART heap.)
-        AppMemoryBudget.configure(app)
-        // Frames above 16 MiPixels render in bands, but a frame-wide effect keeps one whole.
-        // 32 MiPixels was the largest RAW decode tier before banding (#588) let 50 MP frames
-        // in, and a whole 50 MP render was what lmkd killed; above it such a render fails
-        // with OutOfMemoryError instead (#589).
-        SpektraEngine.setWholeFramePixelLimit(WHOLE_FRAME_PIXEL_LIMIT)
+        val policy = AppMemoryBudget.configure(app)
+        // Frames above the tier's whole-frame pixel limit render in bands (same output, the
+        // banded effects are near-exact) — a whole-frame render costs ~120 MiB per megapixel
+        // (#269), so the old flat 32 MP limit let a mid-RAM device demand gigabytes it did
+        // not have and thrash the GPU into what users read as "export stuck at 11%".
+        SpektraEngine.setWholeFramePixelLimit(tierWholeFramePixelLimit(policy.tier))
         // Apply the stored core-affinity choice before the first render. The engine
         // gates this on an env var, which a running JVM cannot set for itself, so it
         // has to be pushed in from here. Cheap and side-effect-free when off.

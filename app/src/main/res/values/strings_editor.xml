@@ -146,8 +146,7 @@
     <string name="editor_snack_slide_mode">Slide mode</string>
     <string name="editor_snack_slide_film_auto">%1$s is a slide film — Slide mode is on so it scans as a positive.</string>
     <string name="editor_snack_negative_film_print">%1$s is a negative film — back to the print pipeline.</string>
-    <string name="editor_snack_tungsten_film">%1$s is tungsten-balanced: daylight shots turn blue. Correct with one switch?</string>
-    <string name="editor_snack_balance">Balance to stock</string>
+    <string name="editor_snack_tungsten_auto">%1$s is tungsten-balanced — balanced to the stock so it scans neutral, not blue.</string>
     <string name="editor_snack_switched_to">Switched to %1$s</string>
     <string name="editor_snack_use_defaults">Use its defaults</string>
 
