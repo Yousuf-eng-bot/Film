@@ -200,6 +200,9 @@ internal suspend fun runBatchExport(
     var lastPublished: Uri? = null
     var finished = false
     try {
+        // A render that once stalled past the watchdog may still hold native state;
+        // fail fast with the actionable message instead of burning minutes again.
+        requireExportRenderNotStalled()
         for ((index, source) in sources.withIndex()) {
             currentCoroutineContext().ensureActive()
             BatchExportTracker.publish(BatchExportProgress(total, done, failed, source.name, finished = false))
@@ -325,14 +328,15 @@ private suspend fun exportBatchPhoto(
     )
     val srcExif = withContext(io) { readSourceExif(app, source.uri, keepGps = keepGps) }
     val frameCaption = FrameCaptions.text(border.look, srcExif.tags, StockCatalog.displayName(app, state.filmProfile))
-    val image = decodeSourceRequest(request, EXPORT_MAX_EDGE_PX, io).image
-    // A Size choice shrinks the RENDER, not just the saved pixels (see the same fix in
-    // EditorExportAction: the engine used to render the full source and only the final
-    // bitmap was resized, so a smaller size never reduced the memory demand).
-    val renderInput = longEdge
-        ?.takeIf { maxOf(image.width, image.height) > it }
-        ?.let { downsampleLinearBox(image, it) }
-        ?: image
+    // Decode at the TARGET size (see EditorExportAction): below the half-size threshold
+    // LibRaw's half-size route runs (1/4 the pixels and memory); at or above it the FULL
+    // native decode keeps the source's real resolution; FULL/high-bit keeps admission.
+    val decodeEdge = when {
+        longEdge == null -> EXPORT_MAX_EDGE_PX
+        longEdge >= HALF_DECODE_EDGE_THRESHOLD -> HALF_DECODE_EDGE_THRESHOLD + 1
+        else -> longEdge
+    }
+    val image = decodeSourceRequest(request, decodeEdge, io).image
     var sceneTap: SceneLuma? = null
     // Skin masks are bound to skin found on this photo, before the render, while the decode
     // is still open. A shared look carries only those (intent, unlike shape masks); an own
@@ -346,14 +350,13 @@ private suspend fun exportBatchPhoto(
                 late.close()
             },
         ) { cancellation ->
-            engine.simulate(renderInput, params, RenderKind.EXPORT, cancellation)
+            engine.simulate(image, params, RenderKind.EXPORT, cancellation)
         }.also { rendered ->
             sceneTap = runCatching {
                 captureSceneTapForGainmap(context, image, params, rendered.width, rendered.height, descriptor)
             }.getOrNull()
         }
     } finally {
-        if (renderInput !== image) renderInput.close()
         image.close()
     }
     var bitmap: Bitmap? = null

@@ -11,7 +11,14 @@ import com.spectrafilm.engine.SpektraEngine
 import java.util.concurrent.atomic.AtomicLong
 
 internal enum class DeviceMemoryTier(val budgetBytes: Long) {
-    COMPACT(512L * MIB),
+    /**
+     * 4 GB phones (budget raised 512 → 768 MiB after the F23 field report demanded a
+     * real 4 GB path: with Size-targeted half-size RAW decodes, tier-capped whole-frame
+     * renders and banded renders above them, the FULL-resolution pipeline now fits —
+     * the full 64-bit decode tier (~336 MiB) plus a banded render and the SimResult
+     * stay inside this ceiling).
+     */
+    COMPACT(768L * MIB),
 
     /**
      * 4–6 GB phones. Raised from 768 MiB after the F23 field report: with whole-frame

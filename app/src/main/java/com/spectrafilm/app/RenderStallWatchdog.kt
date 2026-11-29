@@ -40,6 +40,25 @@ internal class ExportRenderStalledException(message: String) : RuntimeException(
 internal const val EXPORT_RENDER_WATCHDOG_MS = 4 * 60_000L
 internal const val EXPORT_RENDER_GRACE_MS = 30_000L
 
+/**
+ * True once an export render stalled past the watchdog AND ignored the cooperative stop
+ * for the whole grace window. Such a render may still hold native state indefinitely, so
+ * further engine renders this process lifetime are refused up front (fast, honest error)
+ * instead of burning the watchdog window again — restarting the app resets the engine.
+ */
+@Volatile
+internal var exportRenderStalled = false
+    private set
+
+/** Refuse engine renders once a render has stalled irrecoverably in this process. */
+internal fun requireExportRenderNotStalled() {
+    if (exportRenderStalled) {
+        throw ExportRenderStalledException(
+            "an earlier export render stalled and did not respond to cancellation",
+        )
+    }
+}
+
 internal suspend fun <T> withRenderStallWatchdog(
     watchdogMs: Long = EXPORT_RENDER_WATCHDOG_MS,
     graceMs: Long = EXPORT_RENDER_GRACE_MS,
@@ -78,7 +97,7 @@ internal suspend fun <T> withRenderStallWatchdog(
         }
         throw ExportRenderStalledException(
             "render did not finish within ${watchdogMs}ms and ignored the stop request",
-        )
+        ).also { exportRenderStalled = true }
     } catch (cancelled: kotlinx.coroutines.CancellationException) {
         // The user (or the runtime) cancelled the export: relay the stop to the native
         // render and propagate, exactly like the previous inline call did.

@@ -177,6 +177,9 @@ internal fun startEditorExport(
             startedAtMillis = exportStartMs,
             sourceIdentity = exportSourceIdentity,
         ) {
+            // A render that once stalled past the watchdog may still hold native state;
+            // fail fast with the actionable message instead of burning minutes again.
+            requireExportRenderNotStalled()
             var phSetup = 0L
             var phDecode = 0L
             var phExif = 0L
@@ -287,29 +290,30 @@ internal fun startEditorExport(
                     val restored = exportPrerenderKey?.let {
                         RenderPayloads.of(exportContext).get(it)
                     }
+                    // Decode at the TARGET size: a Size choice must shrink the whole render
+                    // pipeline, not just the saved pixels (the Galaxy F23 report — v1.2.3
+                    // still decoded the full 12.5 MP RAW and only downsampled afterwards,
+                    // so every sized attempt repeated the most expensive, most
+                    // memory-hungry step). A target below the half-size threshold takes
+                    // LibRaw's half-size route (1/4 the pixels and memory) — at that output
+                    // size the Bayer 2x2 average IS the target's Nyquist limit, so no detail
+                    // is lost. Targets at or above it (LARGE, big CUSTOM) force the FULL
+                    // native decode so the output keeps the source's real resolution; FULL
+                    // and the high-bit formats keep the full-resolution decode with its
+                    // memory admission. The +1 sits just over HALF_DECODE_EDGE_THRESHOLD so
+                    // decodeRawToLinear does not half-size, while staying under
+                    // EXPORT_MAX_EDGE_PX so the heavy export-admission ladder does not run.
+                    val decodeEdge = when {
+                        longEdge == null -> EXPORT_MAX_EDGE_PX
+                        longEdge >= HALF_DECODE_EDGE_THRESHOLD -> HALF_DECODE_EDGE_THRESHOLD + 1
+                        else -> longEdge
+                    }
                     val image = if (restored != null) null else {
                         decodeSourceRequest(
                             exportDecodeRequest,
-                            EXPORT_MAX_EDGE_PX,
+                            decodeEdge,
                             dispatchers.io,
                         ).image
-                    }
-                    // A Size choice must shrink the RENDER, not just the saved pixels (the
-                    // Galaxy F23 field report: on a mid-RAM device every size failed with
-                    // "Not enough memory" because the engine always rendered the full
-                    // 12.5 MP RAW and only the final bitmap was resized afterwards — so
-                    // "try a smaller size" was impossible to satisfy). Downsample the
-                    // linear decode to the target long edge first; the film pipeline
-                    // recalibrates its physical kernels (grain, halation radii) from the
-                    // frame's resolution, so the look stays physically correct at any
-                    // size — the same linear-light box average the stock previews use.
-                    // High-bit formats and FULL keep the full-resolution render.
-                    val renderInput = if (image != null && longEdge != null &&
-                        maxOf(image.width, image.height) > longEdge
-                    ) {
-                        downsampleLinearBox(image, longEdge)
-                    } else {
-                        image
                     }
                     phDecode = System.currentTimeMillis() - tDecode0
                     if (exportFmt == ExportFormat.SCENE_LINEAR_TIFF) {
@@ -375,7 +379,7 @@ internal fun startEditorExport(
                                     },
                                 ) { cancellation ->
                                     e.simulate(
-                                        requireNotNull(renderInput) { "render needs a decode" },
+                                        requireNotNull(image) { "render needs a decode" },
                                         exportParams,
                                         RenderKind.EXPORT,
                                         cancellation,
@@ -395,7 +399,6 @@ internal fun startEditorExport(
                                 }
                             }
                         } finally {
-                            if (renderInput !== image) renderInput?.close()
                             image?.close()
                         }
                         if (restored != null && outputDescriptor.metadata.hdrGainMap != null) {

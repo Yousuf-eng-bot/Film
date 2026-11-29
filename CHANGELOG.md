@@ -91,6 +91,38 @@ memory to export at this size. Try a smaller size." at EVERY size, and a 4K vide
   OPTION_CLOSEST is still tried first so exact frames win wherever the device supports
   them.
 
+## v1.2.4 (versionCode 21) — 2026-11-29 — sized exports decode at the target size
+
+**Bugfix: the F23 round-4 report.** v1.2.3 still failed on the Galaxy F23: FULL kept
+showing "Not enough memory", and Low/Medium now hung at ~11%.
+
+### Root cause (researched, not guessed)
+
+v1.2.3's size fix downsampled the decode AFTER the full-resolution RAW decode — so every
+sized attempt still repeated the single most expensive, most memory-hungry step (the
+12.5 MP, 64-bit-tier LibRaw decode + its ~150 MB float transient), on a heap that had
+just survived an OOM. The render that followed was small, but the decode around it was
+not; on a trashed, thrashing heap that showed up as either an admission refusal ("Not
+enough memory") or minutes of crawl ("stuck at 11%" — the bar sits at the SIMULATE start
+position while the native work crawls).
+
+### Fixed
+
+- **Sized exports decode at the target size.** MEDIUM (2048) and SMALL (1024) now take
+  LibRaw's half-size route — 1/4 the pixels and memory, no admission ladder, no
+  full-resolution transient — and the decode itself box-downsamples to the target. At
+  those output sizes the Bayer 2x2 average IS the Nyquist limit of the target, so no
+  detail is lost. LARGE and big CUSTOM targets force the FULL native decode (just past
+  the half-size threshold, still below the export-admission edge) so their output keeps
+  the source's real resolution — no compromise. FULL and the high-bit formats unchanged.
+- **A stalled render is remembered:** once a render ignored the cooperative stop for the
+  whole grace window, further export attempts in this process fail fast with the
+  actionable message (restart the app) instead of burning the 4-minute watchdog again.
+- **COMPACT (4 GB) budget raised 512 → 768 MiB:** with half-size sized decodes,
+  tier-capped whole-frame renders and banded renders above them, the FULL-resolution
+  pipeline now fits a 4 GB phone — the 64-bit decode tier (~336 MiB) plus a banded render
+  and the SimResult stay inside the ceiling.
+
 ## Unreleased
 
 ## v1.0.0 (versionCode 15) — 2026-11-10 — full-resolution exports with every effect, Crop and Frame tabs
