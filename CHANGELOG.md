@@ -123,6 +123,27 @@ position while the native work crawls).
   pipeline now fits a 4 GB phone — the 64-bit decode tier (~336 MiB) plus a banded render
   and the SimResult stay inside the ceiling.
 
+## v1.2.5 (versionCode 22) — 2026-11-29 — export diagnostics round
+
+**No more blind fixes.** Four rounds of export fixes shipped without device evidence;
+this release makes every failure REPORT ITSELF so the next report comes with facts.
+
+### Added
+
+- **Failure messages now carry the facts:** a failed export shows a compact evidence line
+  under the message — which stage it reached, the render size, the decode edge, and the
+  memory-budget state (e.g. `[stage=simulate · render=2048x1536px · budget=612/1024 MiB]`).
+  A screenshot of the snackbar alone is now a diagnosis.
+- **Export breadcrumbs in Diagnostics:** each attempt logs its decode edge and decoded
+  size, and the simulate start logs the budget snapshot (Settings → Diagnostics → Share
+  report captures it all).
+
+### Unchanged
+
+- All v1.2.4 behaviour (sized exports decode at the target size, sticky stall flag,
+  COMPACT 768 MiB). If v1.2.5 still fails the same way, the facts line will say WHERE —
+  decode, render, or admission — and the next fix will target exactly that.
+
 ## Unreleased
 
 ## v1.0.0 (versionCode 15) — 2026-11-10 — full-resolution exports with every effect, Crop and Frame tabs

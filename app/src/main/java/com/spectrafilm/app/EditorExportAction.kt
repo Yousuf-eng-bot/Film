@@ -180,6 +180,7 @@ internal fun startEditorExport(
             // A render that once stalled past the watchdog may still hold native state;
             // fail fast with the actionable message instead of burning minutes again.
             requireExportRenderNotStalled()
+            ExportFacts.reset("setup")
             var phSetup = 0L
             var phDecode = 0L
             var phExif = 0L
@@ -308,6 +309,7 @@ internal fun startEditorExport(
                         longEdge >= HALF_DECODE_EDGE_THRESHOLD -> HALF_DECODE_EDGE_THRESHOLD + 1
                         else -> longEdge
                     }
+                    ExportFacts.update("decode", decodeEdge, 0, 0, 0, 0)
                     val image = if (restored != null) null else {
                         decodeSourceRequest(
                             exportDecodeRequest,
@@ -316,6 +318,10 @@ internal fun startEditorExport(
                         ).image
                     }
                     phDecode = System.currentTimeMillis() - tDecode0
+                    image?.let {
+                        Diag.i("export decode done edge=$decodeEdge -> ${it.width}x${it.height}")
+                        ExportFacts.update("decoded", decodeEdge, it.width, it.height, 0, 0)
+                    }
                     if (exportFmt == ExportFormat.SCENE_LINEAR_TIFF) {
                         // Export the decoded scene-linear INPUT (before the film
                         // engine) as a 32-bit float TIFF; the engine is skipped.
@@ -362,6 +368,14 @@ internal fun startEditorExport(
                         // bookkeeping, so a small positive gap remains expected.
                         ExportWorkRuntime.reportStage(ExportStage.SIMULATE)
                         val tSim0 = System.currentTimeMillis()
+                        image?.let { src ->
+                            val (limitMiB, usedMiB) = budgetFacts()
+                            Diag.i("export simulate start ${src.width}x${src.height} " +
+                                "budget=$usedMiB/$limitMiB MiB")
+                            ExportFacts.update(
+                                "simulate", decodeEdge, src.width, src.height, limitMiB, usedMiB,
+                            )
+                        }
                         // Ultra HDR: the scene's highlight light, sampled while the
                         // decode is still open (SceneHighlightTap). Null otherwise.
                         var sceneTap: SceneLuma? = null

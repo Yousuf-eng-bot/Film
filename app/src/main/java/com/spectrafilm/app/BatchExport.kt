@@ -336,7 +336,9 @@ private suspend fun exportBatchPhoto(
         longEdge >= HALF_DECODE_EDGE_THRESHOLD -> HALF_DECODE_EDGE_THRESHOLD + 1
         else -> longEdge
     }
+    ExportFacts.update("decode", decodeEdge, 0, 0, 0, 0)
     val image = decodeSourceRequest(request, decodeEdge, io).image
+    ExportFacts.update("decoded", decodeEdge, image.width, image.height, 0, 0)
     var sceneTap: SceneLuma? = null
     // Skin masks are bound to skin found on this photo, before the render, while the decode
     // is still open. A shared look carries only those (intent, unlike shape masks); an own
@@ -344,6 +346,10 @@ private suspend fun exportBatchPhoto(
     var adjustments: List<LocalAdjustment> = emptyList()
     val res = try {
         adjustments = edit.adjustments.withSkinFoundOn(app, image, params.io)
+        image.let { src ->
+            val (limitMiB, usedMiB) = budgetFacts()
+            ExportFacts.update("simulate", decodeEdge, src.width, src.height, limitMiB, usedMiB)
+        }
         withRenderStallWatchdog(
             onLateResult = { late ->
                 late.reportOutcome(AppRenderOutcome.CANCELLED)

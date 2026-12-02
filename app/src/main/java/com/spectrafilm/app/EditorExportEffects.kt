@@ -219,6 +219,8 @@ internal suspend fun CoroutineScope.runExportRuntimeObserver(
                         exportVm.onAction(ExportAction.SetPhase(EditorExportPhase.FAILURE))
                         // The cause is in the diagnostics log above; the user gets what
                         // happened and what to try, with Retry reopening the export sheet.
+                        // The facts line (stage, render size, budget) rides along so a
+                        // screenshot of THIS message is already a diagnosis.
                         val cause = outcome.cause
                         val message = ctx.getString(
                             when {
@@ -234,7 +236,9 @@ internal suspend fun CoroutineScope.runExportRuntimeObserver(
                                     R.string.editor_msg_export_failed_stalled
                                 else -> R.string.editor_msg_export_failed
                             },
-                        )
+                        ) + ExportFacts.last.takeIf { it.isNotBlank() }
+                            ?.let { "\n[${it.replace(" ", " · ")}]" }
+                            .orEmpty()
                         status = message
                         messageScope.showEditorMessage(
                             snackbarHost,
