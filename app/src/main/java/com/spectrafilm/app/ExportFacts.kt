@@ -10,6 +10,9 @@
  */
 package com.spectrafilm.app
 
+import com.spectrafilm.engine.SpektraEngine
+import org.json.JSONObject
+
 object ExportFacts {
     @Volatile
     var last: String = ""
@@ -42,7 +45,7 @@ object ExportFacts {
 
 /** (limit MiB, used MiB) from the engine's memory-budget snapshot; (0, 0) when unreadable. */
 internal fun budgetFacts(): Pair<Int, Int> = runCatching {
-    val json = org.json.JSONObject(SpektraEngine.memoryBudgetSnapshotJson())
+    val json = JSONObject(SpektraEngine.memoryBudgetSnapshotJson())
     val limit = (json.getLong("limit_bytes") / 1_048_576L).toInt()
     val used = (json.getJSONObject("total").getLong("current_bytes") / 1_048_576L).toInt()
     limit to used
