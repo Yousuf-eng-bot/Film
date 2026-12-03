@@ -139,10 +139,6 @@ android {
     // Robolectric Compose UI tests (#280) read real string resources.
     testOptions {
         unitTests.isIncludeAndroidResources = true
-        // The export watchdog's JVM tests drive the stall path, which logs through
-        // Diag (android.util.Log). Framework stubs throw on unmocked methods, so
-        // framework calls return defaults in local unit tests instead.
-        unitTests.isReturnDefaultValues = true
         // Screenshot tests of the shared UI (MAD audit fix 5), through AGP test suites
         // (AGP 9.5+; the standalone com.android.compose.screenshot plugin is unmaintained).
         // Sources: src/screenshotTest/kotlin. References: src/screenshotTestDefaultDebug/reference.

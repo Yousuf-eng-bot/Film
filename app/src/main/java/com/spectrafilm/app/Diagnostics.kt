@@ -36,10 +36,14 @@ import kotlinx.coroutines.launch
 object Diag {
     const val TAG = "Spektra"
 
-    fun i(msg: String) = Log.i(TAG, msg)
-    fun w(msg: String) = Log.w(TAG, msg)
+    // runCatching: android.jar's unit-test stubs THROW "not mocked" for every Log
+    // method, and AGP 9 removed testOptions.unitTests.isReturnDefaultValues (the old
+    // escape hatch). On a device Log never throws, so this only makes local JVM unit
+    // tests (e.g. the export-watchdog stall path) run production logging as a no-op.
+    fun i(msg: String) = runCatching { Log.i(TAG, msg) }.getOrDefault(0)
+    fun w(msg: String) = runCatching { Log.w(TAG, msg) }.getOrDefault(0)
     fun e(msg: String, t: Throwable? = null) {
-        if (t != null) Log.e(TAG, msg, t) else Log.e(TAG, msg)
+        if (t != null) runCatching { Log.e(TAG, msg, t) } else runCatching { Log.e(TAG, msg) }
     }
 }
 
