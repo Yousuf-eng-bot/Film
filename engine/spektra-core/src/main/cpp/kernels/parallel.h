@@ -31,6 +31,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstdint>
 #include <chrono>
 #include <condition_variable>
 #include <exception>
@@ -165,6 +166,18 @@ int parallel_min_chunk();
 // between renders. Adopted as the default from the #182 release-device A/B.
 void parallel_set_pool(int mode);
 bool parallel_pool_enabled();
+
+// Render-liveness tick for the Android export watchdog. parallel_for /
+// parallel_for_weighted bump a process-wide monotonic counter on the CALLING
+// thread at every dispatch, so the counter advances exactly while stage passes
+// keep being issued — a render wedged inside a native call stops issuing
+// dispatches and the counter freezes. Pure observability: an atomic add on the
+// dispatch owner's thread changes no chunk, no output byte, and no timing
+// contract beyond one predicted branch.
+std::uint64_t parallel_progress_tick();
+
+// One tick on the dispatch owner's thread; called by the templates below.
+void parallel_note_dispatch() noexcept;
 // Threads the pool currently owns (0 when it has never been used, or is off).
 int parallel_pool_workers();
 // Chunks per worker for pooled dispatches: nthreads*this fixed chunks are claimed
@@ -669,6 +682,7 @@ void parallel_dispatch_dynamic(int nthreads, const Worker& worker) {
 template <typename Body>
 void parallel_for(int begin, int end, const Body& body) {
     const int count = end - begin;
+    parallel_note_dispatch();
     if (count <= 0) return;
 
     int nthreads = parallel_num_threads();
@@ -702,6 +716,7 @@ template <typename Body>
 void parallel_for_weighted(int begin, int end, long long unit_work,
                            const Body& body) {
     const int count = end - begin;
+    parallel_note_dispatch();
     if (count <= 0) return;
 
     int nthreads = parallel_num_threads();

@@ -380,14 +380,6 @@ internal fun startEditorExport(
                         // Ultra HDR: the scene's highlight light, sampled while the
                         // decode is still open (SceneHighlightTap). Null otherwise.
                         var sceneTap: SceneLuma? = null
-                        // A render this small finishing in minutes is abnormal on any
-                        // device: give it a short watchdog so the failure (with its facts
-                        // line) surfaces in ~90 s instead of ~4.5 min. FULL-size renders
-                        // keep the long window — a big banded render is legitimately slow.
-                        val smallRender = image != null &&
-                            image.width.toLong() * image.height <= 6_000_000L
-                        val watchdogMs = if (smallRender) 90_000L else EXPORT_RENDER_WATCHDOG_MS
-                        val graceMs = if (smallRender) 20_000L else EXPORT_RENDER_GRACE_MS
                         val res = restored ?: try {
                             // #269: one reclaim-and-retry on memory exhaustion. The render
                             // itself runs under the stall watchdog (RenderStallWatchdog.kt):
@@ -396,8 +388,6 @@ internal fun startEditorExport(
                             // native stop and fails with actionable guidance instead.
                             retryOnceAfterMemoryReclaim("export render") {
                                 withRenderStallWatchdog(
-                                    watchdogMs = watchdogMs,
-                                    graceMs = graceMs,
                                     onLateResult = { late ->
                                         late.reportOutcome(AppRenderOutcome.CANCELLED)
                                         late.close()

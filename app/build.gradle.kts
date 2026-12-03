@@ -51,8 +51,8 @@ android {
         applicationId = "com.spectrafilm.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 23
-        versionName = "1.2.6"
+        versionCode = 24
+        versionName = "1.2.7"
         testInstrumentationRunner = "com.spectrafilm.app.ReleaseCandidateSmokeInstrumentation"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
@@ -101,10 +101,14 @@ android {
                 "proguard-rules.pro"
             )
             // Local maintainers may opt in to a release key. CI intentionally leaves
-            // this unset and transfers the unsigned, minified candidate to the
-            // protected signing job.
-            if (hasReleaseKeystore) {
-                signingConfig = signingConfigs.getByName("release")
+            // this unset — and the CI release job (android-release.yml) attaches the
+            // APK directly, so without a keystore the release candidate falls back to
+            // the DEBUG key: an installable, minified, -O3 native build for field
+            // testing (v1.2.7's export-speed A/B). With a keystore, real signing wins.
+            signingConfig = if (hasReleaseKeystore) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
             }
         }
     }

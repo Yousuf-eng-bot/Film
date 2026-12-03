@@ -76,11 +76,18 @@ jobs:
       - name: Build debug APK (all ABIs)
         run: ./gradlew :app:assembleDebug --stacktrace
 
+      # v1.2.7: also build the minified RELEASE candidate. Without a keystore it is
+      # debug-signed (see app/build.gradle.kts) and runs the engine at the shipping
+      # flags (-O3 -ffast-math) — the export-speed build the F23 field data needs.
+      - name: Build release APK (all ABIs)
+        run: ./gradlew :app:assembleRelease --stacktrace
+
       - name: Collect APK
         run: |
           set -euo pipefail
           mkdir -p dist
           cp app/build/outputs/apk/debug/*.apk dist/
+          cp app/build/outputs/apk/release/*.apk dist/
           ls -lh dist/
 
       - name: Create GitHub Release with APK

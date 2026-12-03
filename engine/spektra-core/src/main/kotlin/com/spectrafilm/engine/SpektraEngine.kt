@@ -832,6 +832,14 @@ class SpektraEngine private constructor(
         /** Threads the pool currently owns; 0 when off or never used. */
         @JvmStatic fun parallelPoolWorkers(): Int = nativeParallelPoolWorkers()
 
+        /**
+         * Render-liveness tick: a process-wide monotonic counter bumped once per
+         * native parallel dispatch (stage pass). The export watchdog samples it —
+         * advancing = the render keeps issuing work; frozen for the stall window =
+         * a wedged native call. Output-invariant, pure observability.
+         */
+        @JvmStatic fun renderProgressTick(): Long = nativeRenderProgressTick()
+
         /** Pooled chunks per worker (1 = the per-call boundaries); 0 = env/default. */
         @JvmStatic fun setParallelChunksPerWorker(n: Int) = nativeSetParallelChunksPerWorker(n)
 
@@ -890,6 +898,7 @@ class SpektraEngine private constructor(
         @JvmStatic private external fun nativeSetWholeFramePixelLimit(maxPixels: Long)
         @JvmStatic private external fun nativeSetParallelPool(mode: Int)
         @JvmStatic private external fun nativeParallelPoolWorkers(): Int
+        @JvmStatic private external fun nativeRenderProgressTick(): Long
         @JvmStatic private external fun nativeSetParallelChunksPerWorker(n: Int)
         @JvmStatic private external fun nativeBigCoreCount(): Int
         @JvmStatic private external fun nativeReleaseGpuResources(): Boolean

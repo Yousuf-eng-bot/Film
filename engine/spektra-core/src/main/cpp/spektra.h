@@ -575,6 +575,13 @@ int spk_parallel_pool_workers(void);
 /* Pooled chunks per worker (1 = the per-call boundaries); 0 = env/default. */
 void spk_set_parallel_chunks_per_worker(int n);
 
+/* Render-liveness tick: a process-wide monotonic counter bumped once per
+ * parallel dispatch (stage pass) on the calling thread, for the whole engine.
+ * The Android export watchdog samples it: the counter advancing = the render
+ * keeps issuing work; frozen for the stall window = wedged native call.
+ * Pure observability, output-invariant by construction. */
+unsigned long long spk_render_progress_tick(void);
+
 /* Cores currently classified as big, or 0 when pinning is off, detection failed,
  * or the mask would cover every core (pinning to all cores is not pinning). Lets
  * the caller report whether the setting actually did anything on this device. */

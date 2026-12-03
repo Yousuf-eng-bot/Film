@@ -431,6 +431,19 @@ private:
 
 }  // namespace
 
+// Process-wide render-liveness counter (see parallel.h). Bumped by the
+// parallel_for / parallel_for_weighted templates on the dispatch owner's
+// thread; read by the Android export watchdog via spk_render_progress_tick.
+std::atomic<std::uint64_t> g_progress_tick{0};
+
+void parallel_note_dispatch() noexcept {
+    g_progress_tick.fetch_add(1, std::memory_order_relaxed);
+}
+
+std::uint64_t parallel_progress_tick() {
+    return g_progress_tick.load(std::memory_order_relaxed);
+}
+
 void parallel_set_pool(int mode) {
     g_pool_mode.store(mode < 0 ? -1 : (mode != 0 ? 1 : 0), std::memory_order_relaxed);
 }

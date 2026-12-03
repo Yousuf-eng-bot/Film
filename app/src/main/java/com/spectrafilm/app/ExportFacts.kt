@@ -22,10 +22,25 @@ object ExportFacts {
     @Volatile
     private var simulateStartMs: Long = 0L
 
+    /** Live engine work rate (dispatch ticks/s), sampled by the export watchdog. */
+    @Volatile
+    private var renderRate: Double = 0.0
+
+    @Volatile
+    private var renderRateAtMs: Long = 0L
+
     /** Replace the breadcrumb wholesale (a new attempt starts). */
     fun reset(stage: String) {
         simulateStartMs = 0L
+        renderRate = 0.0
+        renderRateAtMs = 0L
         last = "stage=$stage"
+    }
+
+    /** Watchdog sample: the engine issued ~[ticksPerSec] dispatches/s at [nowMs]. */
+    fun noteRenderRate(ticksPerSec: Double, nowMs: Long) {
+        renderRate = ticksPerSec
+        renderRateAtMs = nowMs
     }
 
     /** Update the stage marker in place, keeping the size/tier/budget facts. */
@@ -59,8 +74,11 @@ object ExportFacts {
         if (!base.startsWith("stage=simulate") || simulateStartMs == 0L) return base
         val (limit, used) = budgetFacts()
         val elapsedS = (System.currentTimeMillis() - simulateStartMs) / 1000L
+        val rate = if (System.currentTimeMillis() - renderRateAtMs <= 6_000L && renderRate > 0.0) {
+            " work=+%.0f/s".format(renderRate)
+        } else ""
         return base.substringBefore(" budget=") +
-            " budget=$used/$limit MiB elapsed=${elapsedS}s"
+            " budget=$used/$limit MiB elapsed=${elapsedS}s$rate"
     }
 }
 

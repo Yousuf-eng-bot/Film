@@ -166,6 +166,47 @@ small render that hangs fails in ~90 s instead of ~4.5 min.
 
 - All v1.2.4/v1.2.5 pipeline behaviour and diagnostics.
 
+## v1.2.7 (versionCode 24) — 2026-12-03 — the export watchdog learns to see progress
+
+**Diagnosis round 3, measured.** The v1.2.6 live facts came back from the F23: budget
+flat and low (469-663 of 1024 MiB — NOT memory), decode-at-target working, sizes
+honoured (render=2040x1530 at Medium, 1980x2640 at FULL) — everything still at 11%
+(simulate start) at 60-71 s elapsed. Host benchmarks of the engine at export sizes
+(diffusion filter ON, the user's config) measured 11-23 s on 2 x86 threads, i.e.
+~25-90 s on the F23's big.LITTLE cores: **the simulate stage is legitimately that
+slow**, and the fixed-time watchdogs (90 s small / 4 min large) were killing
+healthy-but-slow renders mid-compute. Only the fastest combo (Medium, smallest
+render) ever beat the timer — which is exactly what the user reported.
+
+### Changed
+
+- **The export watchdog now decides on engine progress, not wall-clock.** The engine
+  gained a render-liveness tick (one process-wide counter bump per parallel stage
+  dispatch, `spk_render_progress_tick`; output-invariant, ~zero cost — host bench
+  unchanged within noise). The watchdog polls it every 2 s: a render that keeps
+  issuing dispatches is NEVER cancelled (elapsed stays on the facts line); a render
+  frozen for 45 s gets the cooperative native stop with a 30 s grace; a render that
+  ignores the stop fails with the sticky stalled flag, as before. A 12-minute hard
+  cap remains the last resort. The 90-second small-render fast-fail is gone.
+- **Live work rate on the facts line**: the overlay now shows `work=+N/s` (dispatch
+  ticks per second) while the render computes — the next screenshot says whether
+  the engine is alive and how fast, ending the "is 11% stuck or slow?" ambiguity.
+
+### Added
+
+- **Installable release APK**: `android-release.yml` now also builds
+  `assembleRelease` (minified, engine at the shipping `-O3 -ffast-math` flags) and
+  attaches it alongside the debug APK. Without a keystore the release candidate is
+  debug-signed (build.gradle.kts fallback) so it installs. Expect a faster export on
+  mid-range phones; the debug APK stays for comparison.
+
+### Measured (host, 2 threads, -O2, Portra 400 -> Endura, grain/halation/glare on)
+
+- 2040x1530 (Medium): 12.1 s total; camera_diffusion (FFT) 2.2 s.
+- 1980x2640 (FULL): 23.0 s total; camera_diffusion (FFT) 4.9 s.
+- Under an emulated 1024 MiB budget + 450 MiB starting usage the FFT scratch is
+  admitted at n=2048/4096 with 3 convolutions, no clamping, no fallback loop.
+
 ## Unreleased
 
 ## v1.0.0 (versionCode 15) — 2026-11-10 — full-resolution exports with every effect, Crop and Frame tabs

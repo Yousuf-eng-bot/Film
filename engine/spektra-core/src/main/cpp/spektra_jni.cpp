@@ -1963,6 +1963,19 @@ JNI(jint, nativeParallelPoolWorkers)(JNIEnv* env, jclass /*clazz*/) try {
     return 0;
 }
 
+JNI(jlong, nativeRenderProgressTick)(JNIEnv* env, jclass /*clazz*/) try {
+    return static_cast<jlong>(spk_render_progress_tick());
+} catch (const std::bad_alloc&) {
+    throw_native_oom(env);
+    return 0;
+} catch (const std::exception& e) {
+    throw_cpp_exception(env, e);
+    return 0;
+} catch (...) {
+    throw_unknown_cpp_exception(env);
+    return 0;
+}
+
 JNI(void, nativeSetParallelChunksPerWorker)(JNIEnv* env, jclass /*clazz*/, jint n) try {
     spk_set_parallel_chunks_per_worker(static_cast<int>(n));
 } catch (const std::bad_alloc&) {

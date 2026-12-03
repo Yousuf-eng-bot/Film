@@ -4176,6 +4176,11 @@ void spk_set_parallel_pool(int mode) { spk::parallel_set_pool(mode); }
 
 int spk_parallel_pool_workers(void) { return spk::parallel_pool_workers(); }
 
+unsigned long long spk_render_progress_tick(void) {
+    return static_cast<unsigned long long>(spk::parallel_progress_tick());
+}
+
+
 void spk_set_parallel_chunks_per_worker(int n) { spk::parallel_set_chunks_per_worker(n); }
 
 int spk_big_core_count(void) { return spk::parallel_big_core_count(); }
