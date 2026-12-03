@@ -325,6 +325,7 @@ internal fun startEditorExport(
                     if (exportFmt == ExportFormat.SCENE_LINEAR_TIFF) {
                         // Export the decoded scene-linear INPUT (before the film
                         // engine) as a 32-bit float TIFF; the engine is skipped.
+                        ExportFacts.stage("encode")
                         ExportWorkRuntime.reportStage(ExportStage.ENCODE)
                         val tEnc0 = System.currentTimeMillis()
                         try {
@@ -379,6 +380,14 @@ internal fun startEditorExport(
                         // Ultra HDR: the scene's highlight light, sampled while the
                         // decode is still open (SceneHighlightTap). Null otherwise.
                         var sceneTap: SceneLuma? = null
+                        // A render this small finishing in minutes is abnormal on any
+                        // device: give it a short watchdog so the failure (with its facts
+                        // line) surfaces in ~90 s instead of ~4.5 min. FULL-size renders
+                        // keep the long window — a big banded render is legitimately slow.
+                        val smallRender = image != null &&
+                            image.width.toLong() * image.height <= 6_000_000L
+                        val watchdogMs = if (smallRender) 90_000L else EXPORT_RENDER_WATCHDOG_MS
+                        val graceMs = if (smallRender) 20_000L else EXPORT_RENDER_GRACE_MS
                         val res = restored ?: try {
                             // #269: one reclaim-and-retry on memory exhaustion. The render
                             // itself runs under the stall watchdog (RenderStallWatchdog.kt):
@@ -387,6 +396,8 @@ internal fun startEditorExport(
                             // native stop and fails with actionable guidance instead.
                             retryOnceAfterMemoryReclaim("export render") {
                                 withRenderStallWatchdog(
+                                    watchdogMs = watchdogMs,
+                                    graceMs = graceMs,
                                     onLateResult = { late ->
                                         late.reportOutcome(AppRenderOutcome.CANCELLED)
                                         late.close()
@@ -430,6 +441,7 @@ internal fun startEditorExport(
                             check(res.colorSpace == outputDescriptor.engineColorSpace) {
                                 "Engine result color space disagrees with output contract"
                             }
+                            ExportFacts.stage("grade")
                             ExportWorkRuntime.reportStage(ExportStage.GRADE)
                             val tGrade0 = System.currentTimeMillis()
                             val bitmapEncoder = when (outputDescriptor.encoder) {
@@ -535,6 +547,7 @@ internal fun startEditorExport(
                             }
                             previewCandidate = bmp
                             phGrade = System.currentTimeMillis() - tGrade0
+                            ExportFacts.stage("encode")
                             ExportWorkRuntime.reportStage(ExportStage.ENCODE)
                             val tEnc0 = System.currentTimeMillis()
                             publishedUri = withContext(dispatchers.io) {

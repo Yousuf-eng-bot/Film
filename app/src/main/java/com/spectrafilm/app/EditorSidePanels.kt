@@ -29,9 +29,11 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 // ---------------------------------------------------------------------------
@@ -461,6 +463,9 @@ internal fun ExportMask(onCancel: () -> Unit, photo: Bitmap? = null) {
             // The export's progress as a filling pill, the same one the Export button showed
             // (no spinning circle, user 2026-11-08).
             ExportProgressPill(onDarkroom = darkroom)
+            // Live facts (stage · render size · budget · elapsed), refreshed each second:
+            // a screenshot taken WHILE an export hangs is already a diagnosis.
+            ExportFactsLine(onDarkroom = darkroom)
             Button(onClick = onCancel) { Text(stringResource(R.string.editor_export_cancel)) }
             Text(
                 stringResource(R.string.editor_export_rendering),
@@ -471,5 +476,31 @@ internal fun ExportMask(onCancel: () -> Unit, photo: Bitmap? = null) {
             )
         }
     }
+}
+
+/**
+ * The running export's facts, live: stage · render size · decode edge · memory budget ·
+ * elapsed seconds, refreshed every second (ExportFacts). During a hang a screenshot of
+ * THIS line is the diagnosis: the render size says whether the workload matches the
+ * chosen Size, a budget pinned at its limit says leak/pressure, a climbing budget with
+ * a crawling elapsed says swap thrash, and a low budget with tiny elapsed says compute.
+ */
+@Composable
+internal fun ExportFactsLine(onDarkroom: Boolean) {
+    var text by remember { mutableStateOf(ExportFacts.live()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1_000)
+            text = ExportFacts.live()
+        }
+    }
+    if (text.isBlank()) return
+    Text(
+        text,
+        color = if (onDarkroom) SpektraBrand.onDarkroom.copy(alpha = 0.75f)
+        else MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+        textAlign = TextAlign.Center,
+    )
 }
 

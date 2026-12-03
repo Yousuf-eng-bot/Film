@@ -350,7 +350,12 @@ private suspend fun exportBatchPhoto(
             val (limitMiB, usedMiB) = budgetFacts()
             ExportFacts.update("simulate", decodeEdge, src.width, src.height, limitMiB, usedMiB)
         }
+        // A small render finishing in minutes is abnormal on any device: short watchdog
+        // so the failure (with its facts) surfaces in ~90 s. FULL-size keeps the long one.
+        val smallRender = image.width.toLong() * image.height <= 6_000_000L
         withRenderStallWatchdog(
+            watchdogMs = if (smallRender) 90_000L else EXPORT_RENDER_WATCHDOG_MS,
+            graceMs = if (smallRender) 20_000L else EXPORT_RENDER_GRACE_MS,
             onLateResult = { late ->
                 late.reportOutcome(AppRenderOutcome.CANCELLED)
                 late.close()

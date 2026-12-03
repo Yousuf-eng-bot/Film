@@ -144,6 +144,28 @@ this release makes every failure REPORT ITSELF so the next report comes with fac
   COMPACT 768 MiB). If v1.2.5 still fails the same way, the facts line will say WHERE —
   decode, render, or admission — and the next fix will target exactly that.
 
+## v1.2.6 (versionCode 23) — 2026-11-29 — live facts on the export screen
+
+**Diagnosis round 2.** The report "every format stalls at ~11%" (after SIMULATE starts)
+still carries no device facts — so now the facts are ON the export screen, live, and a
+small render that hangs fails in ~90 s instead of ~4.5 min.
+
+### Added
+
+- **Live facts line on the export overlay** (under the progress pill, every second):
+  `stage=simulate render=2048x1536px decodeEdge=2048 budget=612/1024 MiB elapsed=87s`.
+  A screenshot taken WHILE the export hangs is now the diagnosis: a budget pinned at its
+  limit says leak/pressure, a climbing budget with crawling elapsed says swap thrash, a
+  low budget with a tiny render says compute. Grade/encode stage transitions update it.
+- **Fast watchdog for small renders:** a render of ≤ 6 MP that exceeds 90 s (+20 s stop
+  grace) is declared stalled and fails with the actionable message and its facts — no
+  more waiting ~4.5 minutes for a 2 MP render that is clearly wedged. FULL-size renders
+  keep the 4-minute window (banded big renders are legitimately slow).
+
+### Unchanged
+
+- All v1.2.4/v1.2.5 pipeline behaviour and diagnostics.
+
 ## Unreleased
 
 ## v1.0.0 (versionCode 15) — 2026-11-10 — full-resolution exports with every effect, Crop and Frame tabs

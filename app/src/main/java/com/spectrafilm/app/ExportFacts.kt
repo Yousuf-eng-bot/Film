@@ -18,8 +18,13 @@ object ExportFacts {
     var last: String = ""
         private set
 
+    /** Wall-clock start of the running simulate (0 when not in one) for live elapsed. */
+    @Volatile
+    private var simulateStartMs: Long = 0L
+
     /** Replace the breadcrumb wholesale (a new attempt starts). */
     fun reset(stage: String) {
+        simulateStartMs = 0L
         last = "stage=$stage"
     }
 
@@ -38,8 +43,24 @@ object ExportFacts {
         budgetLimitMiB: Int,
         budgetUsedMiB: Int,
     ) {
+        if (stage == "simulate") simulateStartMs = System.currentTimeMillis()
         last = "stage=$stage render=${renderW}x${renderH}px decodeEdge=$decodeEdge " +
             "budget=$budgetUsedMiB/$budgetLimitMiB MiB"
+    }
+
+    /**
+     * The display line, refreshed live: while a simulate runs, the budget and elapsed
+     * seconds are re-read each poll, so a screenshot taken WHILE the export hangs already
+     * carries the diagnosis (pinned budget = leak/pressure, climbing = thrash; elapsed
+     * against the render size = compute stall).
+     */
+    fun live(): String {
+        val base = last
+        if (!base.startsWith("stage=simulate") || simulateStartMs == 0L) return base
+        val (limit, used) = budgetFacts()
+        val elapsedS = (System.currentTimeMillis() - simulateStartMs) / 1000L
+        return base.substringBefore(" budget=") +
+            " budget=$used/$limit MiB elapsed=${elapsedS}s"
     }
 }
 
